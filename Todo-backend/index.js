@@ -1,5 +1,5 @@
 const express = require('express');
-const { z, string } = require('zod');
+const { z, string, success } = require('zod');
 const mongoose = require('mongoose');
 
 async function connectDB(){
@@ -30,11 +30,14 @@ const createTodoSchema = z.object({
       title : string().min(1).max(30),
       description : string().min(1).max(100)
 })
+const updatedTodoSchema = createTodoSchema.partial()
+
 app.get('/', (req, res)=>{
       res.json({
             message: "Welcome to Todo API"
       })
 })
+
 // POST — Creating Our First Todo
 app.post('/todo', async(req, res)=>{
      try{
@@ -58,7 +61,7 @@ app.post('/todo', async(req, res)=>{
       return res.status(200).json({
             success: true,
             message: "Todo created successfully",
-            todo: []
+            todo: result
       })
      }catch(error){
       res.status(500).json({
@@ -78,19 +81,111 @@ app.get('/todo', async(req, res)=>{
 })
 
 // Get a particular note using params
-app.get('/todo/:id',async(req, res)=> {
-      const index = req.params.id;
-      
-      let result = await Todo.findOne({
-            _id : index
-      });
+app.get('/todo/:id', async (req, res) => {
+    try {
+        const result = await Todo.findById(req.params.id);
 
-      res.status(200).json({
+        if (!result) {
+            return res.status(404).json({
+                message: "Todo not found"
+            });
+        }
+
+        return res.status(200).json({
             success: true,
             todo: result
-      });
+        });
+
+    } catch (error) {
+        return res.status(500).json({
+            message: error.message
+        });
+    }
 });
 
+// PUT — Updating a Note
+app.put('/todo/:id', async (req, res) => {
+    try {
+        const index = req.params.id;
+
+        const { data, success, error } =
+            updatedTodoSchema.safeParse(req.body);
+
+        if (!success) {
+            return res.status(400).json({
+                message: "Validation error",
+                errors: error.issues.map((issue) => ({
+                    field: issue.path[0],
+                    message: issue.message
+                }))
+            });
+        }
+
+        const result = await Todo.findByIdAndUpdate(
+            index,
+            { $set: data },
+            { new: true, runValidators: true }
+        );
+
+        if (!result) {
+            return res.status(404).json({
+                message: "Todo not found"
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Todo updated successfully",
+            todo: result
+        });
+
+    } catch (error) {
+        return res.status(500).json({
+            message: error.message
+        });
+    }
+});
+
+// DELETE API
+app.delete('/todo/:id', async (req, res) => {
+    try {
+        const result = await Todo.findByIdAndDelete(req.params.id);
+
+        if (!result) {
+            return res.status(404).json({
+                message: "Todo not found"
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Todo deleted successfully",
+            todo: result
+        });
+
+    } catch (error) {
+        return res.status(500).json({
+            message: error.message
+        });
+    }
+});
+
+// Delete all
+app.delete("/todo", async (req, res) => {
+    try {
+        const result = await Todo.deleteMany({});
+
+        res.status(200).json({
+            message: "All Todos deleted successfully",
+            deletedCount: result.deletedCount
+        });
+
+    } catch (error) {
+        res.status(500).json({
+            message: error.message
+        });
+    }
+});
 connectDB();
 app.listen(PORT, ()=>{
       console.log(`Server running at http://localhost:${PORT}`)
